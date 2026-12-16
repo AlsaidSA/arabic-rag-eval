@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "arabic-rag-eval"
+version = "0.1.0"
+description = "Arabic-first BM25 retrieval with extractive cited answers and a labelled evaluation harness"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Abdullah Alsaid" }]
+dependencies = [
+    "fastapi>=0.115,<1.0",
+    "uvicorn>=0.30,<1.0",
+    "pydantic>=2.9,<3.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3,<9.0",
+    "httpx>=0.27,<1.0",
+]
+
+[project.scripts]
+arabic-rag-eval = "arabic_rag_eval.evaluate:main"
+
+[tool.setuptools.packages.find]
+include = ["arabic_rag_eval*"]
+
+[tool.setuptools.package-data]
+arabic_rag_eval = ["data/*.jsonl"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
