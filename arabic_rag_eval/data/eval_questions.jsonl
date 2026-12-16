@@ -1,0 +1,12 @@
+{"id": "q01", "question": "أين يقع حي الطريف، وما علاقته بوادي حنيفة والدرعية؟", "lang": "ar", "expected_doc_ids": ["riyadh-overview-ar"]}
+{"id": "q02", "question": "How does the Riyadh Metro help with a daily commute and rush hour traffic?", "lang": "en", "expected_doc_ids": ["riyadh-metro-en"]}
+{"id": "q03", "question": "Why does RAG retrieve passages before generating an answer, and what do citations show?", "lang": "en", "expected_doc_ids": ["rag-basics-en"]}
+{"id": "q04", "question": "لماذا نحذف التشكيل والتطويل ونوحد صور الألف قبل البحث في النصوص العربية؟", "lang": "ar", "expected_doc_ids": ["rag-arabic-ar"]}
+{"id": "q05", "question": "How does BM25 use term frequency, inverse document frequency, and document length?", "lang": "en", "expected_doc_ids": ["bm25-en"]}
+{"id": "q06", "question": "ما خطر فرط التخصيص على نموذج تعلم الآلة، وكيف نكتشفه ببيانات التحقق؟", "lang": "ar", "expected_doc_ids": ["machine-learning-ar"]}
+{"id": "q07", "question": "When should I use object storage instead of a virtual machine disk in the cloud?", "lang": "en", "expected_doc_ids": ["cloud-basics-en"]}
+{"id": "q08", "question": "كيف أختبر واجهة برمجة التطبيقات بطلبات HTTP قبل نشرها؟", "lang": "ar", "expected_doc_ids": ["python-api-ar"]}
+{"id": "q09", "question": "How does cosine similarity compare embedding vectors in semantic search?", "lang": "en", "expected_doc_ids": ["embeddings-en"]}
+{"id": "q10", "question": "كيف أتعامل مع القيم المفقودة والصفوف المكررة عند فحص جودة البيانات؟", "lang": "ar", "expected_doc_ids": ["data-quality-ar"]}
+{"id": "q11", "question": "What do Recall at k and MRR measure in a labelled evaluation set?", "lang": "en", "expected_doc_ids": ["evaluation-en"]}
+{"id": "q12", "question": "Why does Arabic morphology, with roots and dialects, make simple keyword search hard?", "lang": "en", "expected_doc_ids": ["arabic-nlp-en"]}
