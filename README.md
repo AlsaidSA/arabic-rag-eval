@@ -1,5 +1,7 @@
 # Arabic RAG Eval
 
+**Live demo:** https://alsaidsa.github.io/arabic-rag-eval/
+
 I work on AI and machine learning projects in Riyadh, and a lot of the text I
 deal with is Arabic. When I build a retrieval system over Arabic documents,
 the first problems are usually not about the model. They are about spelling:
