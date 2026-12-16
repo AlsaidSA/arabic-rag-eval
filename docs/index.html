@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arabic RAG Eval — BM25 demo</title>
+<style>
+  :root {
+    --bg: #f7f5f0; --card: #ffffff; --text: #1d2733; --muted: #5b6b7a;
+    --accent: #14635d; --accent-soft: #e3efec; --border: #ddd6c9;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.55;
+  }
+  main { max-width: 820px; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; }
+  h1 { font-size: 1.9rem; margin: 0 0 .4rem; }
+  .lede { color: var(--muted); margin: 0 0 1.6rem; }
+  .search { display: flex; gap: .5rem; }
+  .search input {
+    flex: 1; padding: .75rem 1rem; font-size: 1rem;
+    border: 1px solid var(--border); border-radius: 10px; background: var(--card);
+    color: var(--text);
+  }
+  .search button {
+    padding: .75rem 1.3rem; font-size: 1rem; border: 0; border-radius: 10px;
+    background: var(--accent); color: #fff; cursor: pointer;
+  }
+  .examples { margin: .9rem 0 0; display: flex; flex-wrap: wrap; gap: .45rem; }
+  .examples button {
+    border: 1px solid var(--border); background: var(--accent-soft);
+    color: var(--text); border-radius: 999px; padding: .3rem .8rem;
+    font-size: .9rem; cursor: pointer;
+  }
+  .answer {
+    margin-top: 1.6rem; padding: 1rem 1.2rem; background: var(--accent-soft);
+    border-radius: 12px; display: none;
+  }
+  .answer h2 { font-size: .95rem; margin: 0 0 .4rem; text-transform: uppercase; letter-spacing: .04em; color: var(--accent); }
+  .answer p { margin: 0; }
+  .result {
+    margin-top: 1rem; padding: 1rem 1.2rem; background: var(--card);
+    border: 1px solid var(--border); border-radius: 12px;
+  }
+  .result h3 { margin: 0 0 .3rem; font-size: 1.05rem; }
+  .result p { margin: 0; }
+  .meta { color: var(--muted); font-size: .85rem; margin-top: .55rem; }
+  .meta code { background: var(--accent-soft); padding: .1rem .4rem; border-radius: 6px; }
+  [dir="rtl"] { text-align: right; }
+  .empty { color: var(--muted); margin-top: 1.6rem; display: none; }
+  footer { color: var(--muted); font-size: .9rem; margin-top: 2.5rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Arabic RAG Eval</h1>
+  <p class="lede">
+    I built this small demo to show the retrieval half of the project in the
+    browser: Arabic normalization plus BM25 ranking over 12 short Arabic and
+    English documents. The same scoring runs in the Python package, where a
+    labelled question set measures Recall@k, MRR, and citation coverage.
+    Answers here are extracts from the documents, each with its citation —
+    no language model is involved.
+  </p>
+
+  <form class="search" id="search-form">
+    <input id="query" type="search" autocomplete="off"
+           placeholder="ابحث بالعربية أو الإنجليزية… / Search in Arabic or English…"
+           aria-label="Search query">
+    <button type="submit">Search</button>
+  </form>
+  <div class="examples" id="examples"></div>
+
+  <section class="answer" id="answer-box">
+    <h2>Extractive answer</h2>
+    <p id="answer-text"></p>
+  </section>
+  <p class="empty" id="empty">No document matched that query. Try one of the examples above.</p>
+  <div id="results"></div>
+
+  <footer>
+    Normalization removes diacritics and tatweel, unifies alef variants,
+    maps ى to ي and ة to ه, and converts Arabic-Indic digits — so a query
+    typed one way still finds a document written another way.
+  </footer>
+</main>
+
+<script>
+"use strict";
+
+// Embedded sample corpus (same documents as arabic_rag_eval/data/corpus.jsonl).
+const CORPUS = [
+  {
+    "id": "riyadh-overview-ar",
+    "title": "الرياض: العاصمة ووادي حنيفة",
+    "lang": "ar",
+    "text": "الرياض هي عاصمة المملكة العربية السعودية وأكبر مدنها. يمر وادي حنيفة بجانب المدينة، وتقع الدرعية التاريخية على ضفافه شمال غرب الرياض، وفيها حي الطريف المبني من الطين. تجمع المدينة بين الأحياء الحديثة والأسواق القديمة، ويعتمد سكانها على الطرق السريعة والمترو للتنقل بين الأحياء المتباعدة."
+  },
+  {
+    "id": "riyadh-metro-en",
+    "title": "Getting around Riyadh by metro",
+    "lang": "en",
+    "text": "The Riyadh Metro connects districts across the capital with six lines and stations near universities, hospitals, and business areas. Riding the metro avoids road traffic during rush hour, and feeder buses cover the last stretch to neighbourhoods without a station. For a daily commute, checking the station nearest to home matters more than the line colour on the map."
+  },
+  {
+    "id": "rag-basics-en",
+    "title": "What retrieval-augmented generation does",
+    "lang": "en",
+    "text": "Retrieval-augmented generation, or RAG, retrieves relevant passages from a document collection before generating an answer. The retrieved passages ground the answer in sources the reader can check, and citations show which document each claim came from. RAG helps when knowledge changes often, because updating the documents is easier than retraining a model."
+  },
+  {
+    "id": "rag-arabic-ar",
+    "title": "الاسترجاع المعزز بالتوليد للنصوص العربية",
+    "lang": "ar",
+    "text": "عند بناء نظام استرجاع للنصوص العربية، تبدأ المشكلة من شكل الكلمة لا من معناها. حذف التشكيل والتطويل قبل البحث يجعل كلمة مكتوبة بعلامات الضبط تطابق الكلمة نفسها بدونها. توحيد صور الألف والهمزة والياء المقصورة يقلل النتائج الضائعة، لأن الباحث يكتب الكلمة بصورة مختلفة عن صورة كاتب المستند. بعد هذا التطبيع تأتي خطوات التقطيع والفهرسة والترتيب."
+  },
+  {
+    "id": "bm25-en",
+    "title": "How BM25 ranks documents",
+    "lang": "en",
+    "text": "BM25 ranks a document by how often the query terms appear in it, how rare those terms are across the whole collection, and how long the document is. Term frequency raises the score with diminishing returns, inverse document frequency rewards rare terms, and length normalization stops long documents from winning just by containing more words. BM25 needs no training, so it is a practical baseline for keyword search."
+  },
+  {
+    "id": "machine-learning-ar",
+    "title": "أساسيات تعلم الآلة وفرط التخصيص",
+    "lang": "ar",
+    "text": "يتعلم نموذج تعلم الآلة من بيانات التدريب، ثم نختبره على بيانات لم يرها من قبل لقياس أدائه الحقيقي. فرط التخصيص يعني أن النموذج حفظ أمثلة التدريب بدل تعلم النمط العام، فيفشل أمام أمثلة جديدة. تقسيم البيانات إلى تدريب وتحقق واختبار، ومراقبة خطأ التحقق أثناء التدريب، يساعدان على اكتشاف فرط التخصيص مبكرا."
+  },
+  {
+    "id": "cloud-basics-en",
+    "title": "Cloud building blocks: machines and storage",
+    "lang": "en",
+    "text": "In the cloud, a virtual machine gives you a computer you configure yourself, while object storage keeps files and backups without a server to maintain. Use object storage for uploads, exports, and static assets, and keep the virtual machine disk for the operating system and temporary files. Managed databases and queues remove routine maintenance, but each managed service is another bill to watch."
+  },
+  {
+    "id": "python-api-ar",
+    "title": "بناء واجهة برمجة تطبيقات بلغة بايثون",
+    "lang": "ar",
+    "text": "واجهة برمجة التطبيقات الجيدة لها مسارات واضحة وردود متوقعة ورسائل خطأ مفهومة. في بايثون أبدأ بتعريف نماذج البيانات، ثم أكتب المسارات، ثم أختبر الواجهة بطلبات HTTP حقيقية قبل نشرها. اختبار المسارات الأساسية مثل فحص الصحة والبحث يمنع كسر الواجهة عند تعديل الكود لاحقا، وتوثيق الأمثلة بطلبات جاهزة للنسخ يوفر وقت من يستخدم الواجهة."
+  },
+  {
+    "id": "embeddings-en",
+    "title": "Embeddings and cosine similarity",
+    "lang": "en",
+    "text": "An embedding turns a piece of text into a list of numbers, a vector, so that texts with similar meaning land near each other. Cosine similarity compares two embedding vectors by the angle between them, ignoring their length. Semantic search embeds the question and the documents, then returns the documents whose vectors are closest, even when they share no exact keywords."
+  },
+  {
+    "id": "data-quality-ar",
+    "title": "جودة البيانات: القيم المفقودة والتكرار",
+    "lang": "ar",
+    "text": "قبل تدريب أي نموذج، أفحص جودة البيانات: القيم المفقودة، والصفوف المكررة، والقيم المستحيلة مثل عمر سالب. التعامل مع القيم المفقودة يكون بحذفها أو تعويضها بقيمة معقولة حسب معناها في السياق، لا بقاعدة واحدة لكل الأعمدة. توثيق خطوات التنظيف مهم، لأن قرارا صغيرا في التنظيف قد يغير نتائج النموذج كله."
+  },
+  {
+    "id": "evaluation-en",
+    "title": "Evaluating retrieval with labelled questions",
+    "lang": "en",
+    "text": "A labelled evaluation set pairs each question with the document ids that should answer it. Recall at k measures how often an expected document appears in the top k results, and MRR rewards putting the first correct document near the top. Running the same labelled set after every change turns retrieval quality into a number you can compare, instead of a feeling from trying two or three queries by hand."
+  },
+  {
+    "id": "arabic-nlp-en",
+    "title": "Why Arabic text is hard for simple search",
+    "lang": "en",
+    "text": "Arabic morphology packs meaning into word patterns built on roots, so one root produces many surface forms that simple keyword splitting treats as unrelated. Writers also vary hamza and alef spellings, omit diacritics, and mix Modern Standard Arabic with regional dialects in the same collection. Normalizing spelling variants before indexing is a cheap first step; stemming and dialect handling come after measuring where search actually fails."
+  }
+];
+
+const EXAMPLES = [
+  "لماذا نحذف التشكيل والتطويل قبل البحث؟",
+  "أين يقع حي الطريف ووادي حنيفة؟",
+  "كيف أتعامل مع القيم المفقودة في البيانات؟",
+  "How does BM25 use term frequency and document length?",
+  "cosine similarity embedding vectors",
+  "Recall at k and MRR"
+];
+
+// --- Arabic normalization (mirrors arabic_rag_eval/normalize.py) ---
+function normalize(text) {
+  return text
+    .replace(/[ً-ٰٟ]/g, "")          // diacritics
+    .replace(/ـ/g, "")                        // tatweel
+    .replace(/[أإآٱ]/g, "ا")                  // alef variants -> ا
+    .replace(/ى/g, "ي")                       // alef maksura -> ي
+    .replace(/ة/g, "ه")                       // teh marbuta -> ه
+    .replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x06f0))
+    .toLowerCase();
+}
+
+function tokenize(text) {
+  return normalize(text).match(/[0-9a-z\u0621-\u064a]+/g) || [];
+}
+
+// --- BM25 index (k1 = 1.5, b = 0.75, title terms counted twice) ---
+const K1 = 1.5, B = 0.75;
+const docTokens = CORPUS.map(d => tokenize(d.title).concat(tokenize(d.title), tokenize(d.text)));
+const docFreq = new Map();
+docTokens.forEach(tokens => {
+  new Set(tokens).forEach(t => docFreq.set(t, (docFreq.get(t) || 0) + 1));
+});
+const avgLen = docTokens.reduce((sum, t) => sum + t.length, 0) / docTokens.length;
+
+function idf(term) {
+  const df = docFreq.get(term) || 0;
+  return Math.log(1 + (CORPUS.length - df + 0.5) / (df + 0.5));
+}
+
+function search(query, k) {
+  const terms = tokenize(query);
+  const results = [];
+  CORPUS.forEach((doc, i) => {
+    const tokens = docTokens[i];
+    const counts = new Map();
+    tokens.forEach(t => counts.set(t, (counts.get(t) || 0) + 1));
+    let score = 0;
+    terms.forEach(term => {
+      const tf = counts.get(term) || 0;
+      if (!tf) return;
+      const denom = tf + K1 * (1 - B + B * tokens.length / avgLen);
+      score += idf(term) * (tf * (K1 + 1)) / denom;
+    });
+    if (score > 0) results.push({ doc, score });
+  });
+  return results.sort((a, b) => b.score - a.score).slice(0, k);
+}
+
+function bestSentence(text, queryTerms) {
+  const sentences = text.match(/[^.!؟?]+[.!؟?]?/g).map(s => s.trim()).filter(Boolean);
+  let best = sentences[0] || text, bestOverlap = -1;
+  sentences.forEach(s => {
+    const overlap = tokenize(s).filter(t => queryTerms.has(t)).length;
+    if (overlap > bestOverlap) { best = s; bestOverlap = overlap; }
+  });
+  return best;
+}
+
+function escapeHtml(s) {
+  return s.replace(/[&<>"']/g, c => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[c]));
+}
+
+function isArabic(text) { return /[\u0621-\u064a]/.test(text); }
+
+function run(query) {
+  const resultsEl = document.getElementById("results");
+  const answerBox = document.getElementById("answer-box");
+  const answerText = document.getElementById("answer-text");
+  const empty = document.getElementById("empty");
+  const results = search(query, 5);
+
+  if (!results.length) {
+    resultsEl.innerHTML = "";
+    answerBox.style.display = "none";
+    empty.style.display = "block";
+    return;
+  }
+  empty.style.display = "none";
+
+  const queryTerms = new Set(tokenize(query));
+  const parts = results.slice(0, 3).map(({ doc }) =>
+    escapeHtml(bestSentence(doc.text, queryTerms)) + " [" + escapeHtml(doc.id) + "]"
+  );
+  answerText.innerHTML = parts.join(" ");
+  answerText.dir = isArabic(query) ? "rtl" : "ltr";
+  answerBox.style.display = "block";
+
+  resultsEl.innerHTML = results.map(({ doc, score }) => {
+    const dir = doc.lang === "ar" ? "rtl" : "ltr";
+    return `<article class="result" dir="${dir}">
+      <h3>${escapeHtml(doc.title)}</h3>
+      <p>${escapeHtml(doc.text)}</p>
+      <p class="meta" dir="ltr">citation <code>[${escapeHtml(doc.id)}]</code>
+        · BM25 score ${score.toFixed(4)} · lang ${escapeHtml(doc.lang)}</p>
+    </article>`;
+  }).join("");
+}
+
+const input = document.getElementById("query");
+document.getElementById("search-form").addEventListener("submit", event => {
+  event.preventDefault();
+  if (input.value.trim()) run(input.value.trim());
+});
+
+const examplesEl = document.getElementById("examples");
+EXAMPLES.forEach(example => {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = example;
+  if (isArabic(example)) button.dir = "rtl";
+  button.addEventListener("click", () => { input.value = example; run(example); });
+  examplesEl.appendChild(button);
+});
+
+// Show something useful on first load.
+input.value = EXAMPLES[0];
+run(EXAMPLES[0]);
+</script>
+</body>
+</html>
